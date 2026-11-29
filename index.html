@@ -44,7 +44,8 @@ summary{cursor:pointer;font-weight:800;min-height:28px}details table{margin-top:
  <table id="sb" hidden></table>
 </section>
 <details class="card" id="hist" style="margin-top:12px"><summary>🏆 历史排行榜</summary>
- <div style="margin:10px 0 4px"><button class="pill" id="tTot" aria-pressed="true">三次合计</button><button class="pill" id="tBest" aria-pressed="false">单次最远</button></div>
+ <div style="margin:10px 0 0"><button class="pill" id="sAll" hidden aria-pressed="false">全部玩家</button><button class="pill" id="sMe" aria-pressed="true">本机</button></div>
+ <div style="margin:6px 0 4px"><button class="pill" id="tTot" aria-pressed="true">三次合计</button><button class="pill" id="tBest" aria-pressed="false">单次最远</button></div>
  <table id="hb"></table>
  <button class="pill" id="hClr" style="margin-top:10px;width:auto;padding:0 12px">清空记录</button>
  <p id="hNote">记录保存在这台设备的浏览器里，换设备或清除浏览器数据后会丢失。</p>
@@ -54,15 +55,22 @@ summary{cursor:pointer;font-weight:800;min-height:28px}details table{margin-top:
 const $=s=>document.querySelector(s),cv=$('#cv'),ctx=cv.getContext('2d');
 const COL=['#e4413a','#1f7a8c','#e8a317','#7b4fb5'],G=9.8,K=.2,R=3,X0=60,BI=.5,BS=.6,TH=3,RP=4,SP=6,SD=1.2,ST=14;
 const FONT='"PingFang SC","Noto Sans SC",sans-serif',tri=x=>{x%=1;return 1-Math.abs(2*x-1)};
-let N=2,P=[],cur=0,round=0,phase='setup',tA=0,tP=0,ang=45,pw=0,wind=0,sl=null,camX=0,W=0,H=0,C={},flags=[],best=0,birds=[],parts=[],pops=[],items=[],flowers=[],kills=0,tm=0,shake=0,S=14,rings=[],flash=0,fin=null,conf=[],alt=0;
+let N=2,P=[],cur=0,round=0,phase='setup',tA=0,tP=0,ang=45,pw=0,wind=0,sl=null,camX=0,W=0,H=0,C={},flags=[],best=0,birds=[],parts=[],pops=[],items=[],flowers=[],kills=0,tm=0,shake=0,S=14,cx=0,rings=[],flash=0,fin=null,conf=[],alt=0;
 try{best=+localStorage.getItem('slipper-best')||0}catch(e){}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let NM=[],H2=[],tab='t',clr=0;try{NM=JSON.parse(localStorage.getItem('slipper-names')||'[]');H2=JSON.parse(localStorage.getItem('slipper-hist')||'[]')}catch(e){}
 function saveH(){try{localStorage.setItem('slipper-hist',JSON.stringify(H2.slice(-300)))}catch(e){}}
 function names(){$('#names').innerHTML=Array.from({length:N},(_,i)=>`<input maxlength="8" aria-label="玩家${i+1}的名字" placeholder="玩家${i+1}" value="${esc(NM[i]||'')}">`).join('')}
-function renderHist(){const L=H2.slice().sort((a,b)=>b[tab]-a[tab]).slice(0,10),f=(v,k)=>tab==k?'<b>'+v.toFixed(1)+'</b>':v.toFixed(1);
- $('#tTot').setAttribute('aria-pressed',String(tab=='t'));$('#tBest').setAttribute('aria-pressed',String(tab=='b'));
- $('#hb').innerHTML='<tr><th>名次</th><th>玩家</th><th>三次合计</th><th>最远一次</th><th>日期</th></tr>'+(L.length?L.map((e,i)=>`<tr><td>${i+1}</td><td>${esc(e.n)}</td><td>${f(e.t,'t')}</td><td>${f(e.b,'b')}</td><td>${new Date(e.d).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})}</td></tr>`).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--mute)">还没有记录，先来一局吧</td></tr>')}
+let sc='me',rt=0,fs=null;
+const FB={apiKey:'AIzaSyDw3NoHa-scwtqlKEZHCI0dWeuC26hS-rA',authDomain:'slipper-game-58f5f.firebaseapp.com',projectId:'slipper-game-58f5f',appId:'1:389625170500:web:0a5e4536fc7b312b358a11'}; // ← 把你的 Firebase 配置填在这里，格式见教程
+async function fbInit(){if(!FB.apiKey||!FB.projectId)return;try{const A=await import('https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js'),F=await import('https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js');fs={F,db:F.getFirestore(A.initializeApp(FB))};$('#sAll').hidden=false;sc='all';renderHist()}catch(e){fs=null}}
+async function renderHist(){const my=++rt;let L,msg='';
+ $('#tTot').setAttribute('aria-pressed',String(tab=='t'));$('#tBest').setAttribute('aria-pressed',String(tab=='b'));$('#sAll').setAttribute('aria-pressed',String(sc=='all'));$('#sMe').setAttribute('aria-pressed',String(sc!='all'));
+ if(sc=='all'&&fs){$('#hNote').textContent='这是所有玩家的共同榜单，成绩保存在网上。';try{const r=await fs.F.getDocs(fs.F.query(fs.F.collection(fs.db,'scores'),fs.F.orderBy(tab,'desc'),fs.F.limit(10)));L=r.docs.map(d=>d.data())}catch(e){L=[];msg='暂时连不上全部玩家的榜单，请稍后再试。'}}
+ else{$('#hNote').textContent='记录保存在这台设备的浏览器里，换设备或清除浏览器数据后会丢失。';L=H2.slice().sort((a,b)=>b[tab]-a[tab]).slice(0,10)}
+ if(my!=rt)return;const f=(v,k)=>tab==k?'<b>'+Number(v).toFixed(1)+'</b>':Number(v).toFixed(1);
+ $('#hb').innerHTML='<tr><th>名次</th><th>玩家</th><th>三次合计</th><th>最远一次</th><th>日期</th></tr>'+(L.length?L.map((e,i)=>`<tr><td>${i+1}</td><td>${esc(e.n)}</td><td>${f(e.t,'t')}</td><td>${f(e.b,'b')}</td><td>${new Date(e.d).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})}</td></tr>`).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--mute)">${msg||'还没有记录，先来一局吧'}</td></tr>`)}
+$('#sAll').onclick=()=>{sc='all';renderHist()};$('#sMe').onclick=()=>{sc='me';renderHist()};
 $('#tTot').onclick=()=>{tab='t';renderHist()};$('#tBest').onclick=()=>{tab='b';renderHist()};
 $('#hClr').onclick=()=>{if(!clr){clr=1;$('#hClr').textContent='再点一次确认清空';setTimeout(()=>{clr=0;$('#hClr').textContent='清空记录'},3000)}else{H2=[];saveH();clr=0;$('#hClr').textContent='清空记录';renderHist()}};
 function theme(){const s=getComputedStyle(document.documentElement);['sky1','sky2','hill','grass','road','ink','sole'].forEach(k=>C[k]=s.getPropertyValue('--'+k).trim())}
@@ -82,7 +90,7 @@ function gen(a,b){const L=b-a,cl=['#ff7aa8','#ffd23f','#ffffff','#ff9f5a'];
  for(let k=0;k<(Math.random()<.5?3:2);k++){const x=a+Math.random()*L;birds.push({x,x0:x,y:k<2?6+Math.random()*14:18+Math.random()*20,d:Math.random()<.5?-1:1,sp:4,sm:1,v:0,ph:Math.random()*6,r:0,vx:0,vy:0})}
  for(let k=0;k<2;k++){const x=a+Math.random()*L;birds.push({x,x0:x,y:24+Math.random()*36,d:Math.random()<.5?-1:1,sp:3,ufo:1,v:0,ph:Math.random()*6,r:0,vx:0,vy:0})}genX=b}
 function spawn(){birds=[];parts=[];pops=[];items=[];flowers=[];gen(10,170)}
-function ready(){spawn();sl=null;S=14;phase='angle';tA=Math.random();tP=0;pw=0;wind=Math.round((Math.random()*8-4)*10)/10;
+function ready(){spawn();sl=null;S=14;cx=0;camX=0;phase='angle';tA=Math.random();tP=0;pw=0;wind=Math.round((Math.random()*8-4)*10)/10;
  $('#who').textContent=P[cur].name+'，第 '+(round+1)+' 次';$('#mP').style.width='0';$('#vP').textContent='';
  $('#go').textContent='锁定角度';$('#msg').textContent='';
  $('#wind').textContent=wind>=.1?'顺风 '+wind.toFixed(1)+' 米/秒':wind<=-.1?'逆风 '+(-wind).toFixed(1)+' 米/秒':'无风';board()}
@@ -101,7 +109,7 @@ function land(){phase='result';const d=Math.max(0,Math.round((sl.x+sl.bonus)*10)
  $('#msg').textContent=P[cur].name+' 丢出了 '+d.toFixed(1)+' 米。'+(sl.hits?'打下 '+sl.hits+' 只鸟，奖励 +'+sl.bonus+' 米。':t);
  const last=cur==N-1&&round==R-1;$('#go').textContent=last?'看最终结果':'下一位';board()}
 function finish(){phase='over';fin=P.map(p=>({p,t:Math.round(p.t.reduce((a,b)=>a+b,0)*10)/10})).sort((a,b)=>b.t-a.t);const top=fin[0].t,w=fin.filter(f=>f.t==top);
- const now=Date.now();fin.forEach(f=>{f.e={n:f.p.name,t:f.t,b:Math.max(...f.p.t),d:now};H2.push(f.e)});saveH();const srt=H2.slice().sort((a,b)=>b.t-a.t);fin.forEach(f=>{f.rk=srt.indexOf(f.e)});renderHist();
+ const now=Date.now();fin.forEach(f=>{f.e={n:f.p.name,t:f.t,b:Math.max(...f.p.t),d:now};H2.push(f.e)});saveH();if(fs)Promise.allSettled(fin.map(f=>fs.F.addDoc(fs.F.collection(fs.db,'scores'),{n:f.e.n,t:f.e.t,b:f.e.b,d:f.e.d}))).then(()=>renderHist());const srt=H2.slice().sort((a,b)=>b.t-a.t);fin.forEach(f=>{f.rk=srt.indexOf(f.e)});renderHist();
  $('#who').textContent='比赛结束';$('#msg').textContent=(N==1?'你的':w.length>1?w.map(f=>f.p.name).join('、')+' 并列冠军，':w[0].p.name+' 夺冠，')+'三次合计 '+top.toFixed(1)+' 米。';
  conf=Array.from({length:70},()=>({x:Math.random()*W,y:-Math.random()*H,vy:60+Math.random()*90,vx:(Math.random()-.5)*40,r:Math.random()*6,c:['#e4413a','#ffd23f','#1f7a8c','#7b4fb5','#5fa33f'][Math.random()*5|0]}));
  $('#go').textContent='再来一局';board()}
@@ -132,8 +140,7 @@ function step(dt){const s=sl;s.t+=dt;s.vx+=-K*(s.vx-wind)*dt;s.vy+=(-G-K*s.vy)*d
  if(s.sp>0){s.sp-=dt;s.vx+=ST*dt;s.vy+=13*dt;for(let i=0;i<4;i++)parts.push({x:s.x-1.5,y:s.y+(Math.random()-.5)*1.5,vx:-12-Math.random()*8,vy:(Math.random()-.5)*6,l:.5,w:8,c:['#1f5fbf','#e4413a','#ffd23f','#fff'][i]})}
  s.cT+=dt;s.bt+=dt;s.vx=Math.min(s.vx,52);if(s.tb>0){s.tb-=dt;s.vx+=TH*dt;if(s.y>0)s.vy+=3*dt;for(let i=0;i<3;i++)parts.push({x:s.x-1.5,y:s.y+(Math.random()-.5),vx:-10-Math.random()*8,vy:(Math.random()-.5)*5,l:.5,w:7,c:['#ffd23f','#ff7a1a','#e4413a'][i]})}
  flowers.forEach(f=>{if(!f.u&&s.y<2.2&&Math.abs(s.x-f.x)<2){f.u=1;boost(s,f.x,Math.max(s.y,.5),'花朵！',0)}});
- if(s.t>9){s.vy-=18*dt;s.vx*=Math.exp(-.6*dt)}
- if((s.y==0&&Math.abs(s.vx)<.4)||s.t>25){s.y=0;land()}}
+ if(s.y==0&&(Math.abs(s.vx)<.4||s.t>90))land()}
 function update(dt){tm+=dt;shake=Math.max(0,shake-dt);flash=Math.max(0,flash-dt);rings.forEach(r=>r.t+=dt);rings=rings.filter(r=>r.t<.5);if(phase=='over')conf.forEach(c=>{c.y+=c.vy*dt;c.x+=c.vx*dt;c.r+=3*dt;if(c.y>H){c.y=-10;c.x=Math.random()*W}});
  if(phase=='angle'){tA+=dt;ang=15+60*tri(tA*.8);$('#mA').style.width=(ang-15)/.6+'%';$('#vA').textContent=Math.round(ang)+'°'}
  if(phase=='power'){tP+=dt;pw=tri(tP*1.1);$('#mP').style.width=pw*100+'%';$('#vP').textContent=Math.round(pw*100)+'%'}
@@ -146,8 +153,9 @@ function update(dt){tm+=dt;shake=Math.max(0,shake-dt);flash=Math.max(0,flash-dt)
  items.forEach(o=>{o.y-=1.5*dt;o.x+=Math.sin(tm*2+o.ph)*dt});items=items.filter(o=>!o.u&&o.y>0);
  alt+=((sl?sl.y:0)-alt)*Math.min(1,dt*3);
  const fl=sl&&(phase=='fly'||phase=='result'),gy=H-52,k=Math.min(1,dt*6);
- S+=((fl?Math.min(14,(gy-30)/Math.max(10,sl.y+3)):14)-S)*k;
- camX+=((fl?Math.max(0,sl.x*S-W*.4):0)-camX)*k}
+ const st=fl?Math.min(14,(gy-30)/Math.max(10,sl.y+3)):14;S+=(st-S)*k;if(S>st*1.05)S=st*1.05;
+ if(fl){const tg=Math.max(0,sl.x-(W*.42-X0)/S);cx+=(tg-cx)*Math.min(1,dt*12);cx=Math.min(cx,sl.x-(W*.12-X0)/S);cx=Math.max(cx,sl.x-(W*.78-X0)/S)}else cx+=(0-cx)*k;
+ cx=Math.max(0,cx);camX=cx*S}
 function slipper(x,y,r,c){ctx.save();ctx.translate(x,y);ctx.scale(Math.max(.5,S/14),Math.max(.5,S/14));ctx.rotate(r);
  ctx.fillStyle=C.sole;ctx.beginPath();ctx.roundRect(-22,-3,44,7,3.5);ctx.fill();
  ctx.strokeStyle=c;ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-3,-3);ctx.quadraticCurveTo(7,-16,16,-3);ctx.stroke();ctx.restore()}
@@ -207,5 +215,5 @@ function overlay(){ctx.fillStyle='rgba(10,20,20,.64)';ctx.fillRect(0,0,W,H);
  ctx.font=17*u+'px '+FONT;fin.forEach((f,i)=>{ctx.fillStyle=f.p.c;ctx.fillText((i+1)+'. '+f.p.name+'　'+f.t.toFixed(1)+' 米'+(f.rk<10?'　历史第'+(f.rk+1)+'名':''),W/2,H*.69+i*24*u)})}
 let last=performance.now();
 function loop(n){const dt=Math.min(.033,(n-last)/1e3);last=n;update(dt);draw();requestAnimationFrame(loop)}
-theme();fit();pills();names();renderHist();recTxt();spawn();requestAnimationFrame(loop);
+theme();fit();pills();names();renderHist();fbInit();recTxt();spawn();requestAnimationFrame(loop);
 </script></body></html>
